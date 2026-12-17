@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Forest tile with a rectangular clear cut, colored along the maps' YlOrRd scale. -->
+  <rect x="1.5" y="1.5" width="61" height="61" rx="13" fill="#3f6b45" stroke="#333333" stroke-width="3"/>
+  <path d="M16 18 L46 14 L50 40 L20 46 Z" fill="#fd8d3c"/>
+  <path d="M24 26 L40 24 L42 36 L26 38 Z" fill="#bd0026"/>
+</svg>

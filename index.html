@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Clear-cut Map</title>
+  <meta name="description" content="Annual maps of forest clear cuts around Arvidsjaur, Sweden, in Tervola, Finland, and in Elverum, Norway, 2018–2025, from satellite embeddings, compared with official records.">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div id="map" aria-label="Map"></div>
+
+  <div class="corner">
+    <label class="area-switch" title="Test area">
+      <span class="visually-hidden">Test area</span>
+      <select id="region" aria-label="Test area"></select>
+    </label>
+    <button id="about-btn" class="round" aria-label="About" title="About">i</button>
+    <button id="layers-btn" class="round" aria-label="Layers" title="Layers" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5Zm-7.6 8.8L2 13l10 5 10-5-2.4-1.2L12 15.6l-7.6-3.8Zm0 5L2 18l10 5 10-5-2.4-1.2L12 20.6l-7.6-3.8Z" fill="currentColor"/></svg>
+    </button>
+    <div id="layers" class="popover" hidden>
+      <fieldset class="basemaps">
+        <legend>Background</legend>
+        <label class="switch"><input type="radio" name="basemap" value="map" checked><span>Map</span></label>
+        <label class="switch"><input type="radio" name="basemap" value="satellite"><span>Satellite</span></label>
+      </fieldset>
+      <label class="switch"><input type="checkbox" id="fellings-toggle"><span><i class="key key-official"></i>Official fellings</span></label>
+      <label class="switch"><input type="checkbox" id="detections-toggle"><span><i class="key key-detected"></i>Detected cut outlines</span></label>
+      <label class="switch"><input type="checkbox" id="boundary-toggle" checked><span><i class="key key-boundary"></i>Municipality boundary</span></label>
+      <label class="slider-row"><span>Opacity</span><input type="range" id="opacity" min="0.2" max="1" step="0.05" value="0.9"></label>
+    </div>
+    <button id="stats-btn" class="round" aria-label="Municipality statistics" title="Municipality statistics">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20V10h3v10H4Zm6.5 0V4h3v16h-3ZM17 20v-7h3v7h-3Z" fill="currentColor"/></svg>
+    </button>
+  </div>
+
+  <div id="notice" class="notice" hidden>
+    <p>A pilot made with machine learning. Detections can be wrong, and some official fellings are missed.</p>
+    <button id="notice-more" class="link">More</button>
+    <button id="notice-close" class="x" aria-label="Dismiss">×</button>
+  </div>
+
+  <div id="hint" class="hint" role="status" hidden>
+    <span id="hint-text"></span>
+    <button id="hint-close" class="x" aria-label="Dismiss">×</button>
+  </div>
+
+  <aside id="panel" class="panel" hidden aria-live="polite">
+    <div class="handle" aria-hidden="true"></div>
+    <button id="panel-close" class="x" aria-label="Close">×</button>
+    <h2 id="p-title"></h2>
+    <p id="p-sub" class="muted"></p>
+    <div class="p-body">
+    <dl id="p-facts"></dl>
+    <figure id="p-chip" class="chip" hidden>
+      <div class="chip-frame" title="Click to pause or resume">
+        <img id="chip-before" alt="Sentinel-2 image before the cut">
+        <img id="chip-after" class="fade" alt="Sentinel-2 image after the cut">
+        <svg id="chip-outline" aria-hidden="true"></svg>
+        <span class="chip-paused" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg></span>
+      </div>
+      <figcaption>
+        <span class="chip-label"><span class="fade-out">Before</span><span class="fade">After</span></span>
+        <span id="chip-dates" class="muted"></span>
+      </figcaption>
+      <p id="chip-missing" class="muted small" hidden>No clear Sentinel-2 pair found</p>
+    </figure>
+    </div>
+    <div id="chart" class="chart"></div>
+    <div id="p-actions" class="actions"></div>
+  </aside>
+
+  <div id="controls" class="controls">
+    <div class="row">
+      <button id="play" class="play" aria-label="Play">
+        <svg class="i-play" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 4v16l13-8z" fill="currentColor"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg>
+      </button>
+      <div class="years">
+        <output id="year-label" class="year-label">2018</output>
+        <input type="range" id="year" min="2018" max="2025" step="1" value="2018" aria-label="Year">
+        <div id="year-ticks" class="ticks" aria-hidden="true"></div>
+      </div>
+      <button id="speed" class="speed" aria-label="Animation speed" title="Animation speed">1×</button>
+    </div>
+    <div class="row threshold">
+      <div class="bar">
+        <div id="bar-dim" class="bar-dim"></div>
+        <input type="range" id="threshold" min="0" max="20" step="1" value="10" aria-label="Minimum model agreement">
+      </div>
+      <output id="threshold-label" class="threshold-label">≥ 50%</output>
+    </div>
+  </div>
+
+  <dialog id="about">
+    <form method="dialog"><button class="x" aria-label="Close">×</button></form>
+    <h2>Clear-cut map: three test areas</h2>
+    <p class="warn"><strong>A pilot made with machine learning.</strong> Some detections are other changes (storms, fire, thinning, construction) and some cuts are missed.</p>
+    <p>Colors show the probability that a 10&nbsp;m pixel was newly cut that year, from how its <a href="https://deepmind.google/discover/blog/alphaearth-foundations-helps-map-our-planet-in-unprecedented-detail/" target="_blank" rel="noopener">AlphaEarth</a> satellite embedding changed, with the years before and after for context. A pixel already flagged the year before is not counted again, and patches whose images darken (fields greening up, regrowth) are left out. Winter cuts appear the year after.</p>
+    <p>One model learns from 250 sample areas across Sweden and Finland: <a href="https://www.skogsstyrelsen.se/en/digital-open-forest-data/" target="_blank" rel="noopener">Skogsstyrelsen's fellings</a> and <a href="https://www.metsakeskus.fi/en/forest-and-nature-information" target="_blank" rel="noopener">Metsäkeskus</a> clear cuts (private forest only). The map is compared with them around Arvidsjaur, Sweden (+20&nbsp;km), and in Tervola, Finland. Norway has no official felling records: Elverum is compared with <a href="https://www.miljodirektoratet.no/" target="_blank" rel="noopener">Miljødirektoratet</a>'s Landsat clear-cut layer, which is itself a model. Matched means at least 50% overlap in a compatible year.</p>
+    <p>Tap a cut for its record and Sentinel-2 images; <span aria-hidden="true">▮▮▮</span> shows yearly totals. Switch area at the top right.</p>
+    <p class="muted small">
+      The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind (CC BY 4.0), via Source Cooperative.
+      Fellings: Skogsstyrelsen; Metsäkeskus (CC BY 4.0); Miljødirektoratet, Støttelag hogst satellitt (NLOD 2.0). Boundaries © EuroGeographics. Images: Copernicus Sentinel-2 via Microsoft Planetary Computer.
+      Background © OpenStreetMap contributors; imagery © Esri, Maxar, Earthstar Geographics.
+    </p>
+  </dialog>
+</body>
+</html>

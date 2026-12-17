@@ -1,0 +1,273 @@
+/* Palette follows the Svalbard crevasse map: matplotlib YlOrRd for model agreement,
+   #963b3b for detections, #333399 for official fellings, #333 linework. */
+:root {
+  --ink: #333333;
+  --muted: #6b6b6b;
+  --rule: #dddddd;
+  --paper: #ffffff;
+  --line: #963b3b;
+  --band: #d98c8c;
+  --accent: #333399;
+  --shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  --radius: 10px;
+  --gutter: 12px;
+  --controls-h: 104px;
+  font-family: "DejaVu Sans", "Bitstream Vera Sans", Verdana, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #eef1f3; }
+/* The page itself never scrolls. Pinning it and stopping overscroll keeps a swipe that
+   nothing inside handles from reaching the browser, whose collapsing toolbar would
+   otherwise push the bottom controls off screen (Firefox for Android, iOS Safari). */
+html, body { position: fixed; inset: 0; overscroll-behavior: none; }
+.controls, .corner, .notice, .hint { touch-action: none; }
+.panel, dialog { overscroll-behavior: contain; touch-action: pan-y; }
+dialog::backdrop { touch-action: none; }
+#map { position: fixed; inset: 0; background: #f2efe9; }
+
+button { font: inherit; color: inherit; cursor: pointer; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+
+/* Cut tiles stay as crisp 10 m pixels when zoomed past the native level. */
+.cut-layer canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+/* Tiles still loading are hatched so missing data never reads as "no cuts". */
+.cut-layer canvas.pending {
+  background: repeating-linear-gradient(45deg, rgba(90, 90, 90, 0.22) 0 3px, rgba(90, 90, 90, 0) 3px 9px);
+}
+/* The year label pulses while the shown year's tiles are loading. */
+.controls.loading .year-label { animation: pulse 0.9s ease-in-out infinite alternate; }
+@keyframes pulse { from { opacity: 1; } to { opacity: 0.35; } }
+
+/* Corner buttons */
+.corner {
+  position: fixed; z-index: 1000;
+  top: calc(var(--gutter) + env(safe-area-inset-top)); right: var(--gutter);
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+}
+.area-switch select {
+  height: 34px; border: 0; border-radius: 17px; padding: 0 30px 0 14px;
+  background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23333' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center / 10px 6px;
+  box-shadow: var(--shadow); color: var(--ink); font: inherit; font-weight: 600;
+  appearance: none; -webkit-appearance: none; cursor: pointer;
+}
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.round {
+  width: 38px; height: 38px; border-radius: 50%; border: 0;
+  background: var(--paper); box-shadow: var(--shadow);
+  display: grid; place-items: center; padding: 0;
+}
+#about-btn { font-family: Georgia, "Times New Roman", serif; font-style: italic; font-weight: bold; font-size: 18px; }
+.round[aria-expanded="true"] { background: var(--ink); color: var(--paper); }
+.popover {
+  background: var(--paper); border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 10px 12px; display: grid; gap: 10px; min-width: 190px;
+}
+.popover[hidden] { display: none; }
+.switch, .slider-row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.basemaps { border: 0; margin: 0; padding: 0 0 8px; display: grid; gap: 6px; border-bottom: 1px solid var(--rule); }
+.basemaps legend { padding: 0 0 4px; color: var(--muted); font-size: 12px; }
+.key { display: inline-block; width: 16px; height: 0; margin: 0 6px 3px 0; vertical-align: middle; border-top: 2px solid; }
+.key-detected { border-color: #963b3b; }
+.key-official { border-color: #333399; border-top-style: dashed; }
+.key-boundary { border-color: #333333; border-top-style: dashed; }
+.switch input { width: 16px; height: 16px; accent-color: var(--ink); margin: 0; }
+.slider-row input { flex: 1; accent-color: var(--ink); min-width: 0; }
+
+/* First-visit notice */
+.notice {
+  position: fixed; z-index: 1000;
+  top: calc(var(--gutter) + env(safe-area-inset-top)); left: var(--gutter); right: 62px;
+  max-width: 440px; margin: 0;
+  background: var(--paper); border-left: 4px solid var(--line); border-radius: 6px; box-shadow: var(--shadow);
+  padding: 8px 34px 8px 10px; font-size: 13px; line-height: 1.35;
+}
+.notice[hidden] { display: none; }
+.notice p { margin: 0; display: inline; }
+.link { border: 0; background: none; padding: 0 0 0 4px; text-decoration: underline; color: var(--line); }
+.x {
+  position: absolute; top: 4px; right: 4px; width: 28px; height: 28px;
+  border: 0; background: none; font-size: 20px; line-height: 1; color: var(--muted);
+}
+
+/* One-time "tap a cut" hint, just above the controls. */
+.hint {
+  position: fixed; z-index: 1000; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--controls-h) + 12px);
+  background: var(--ink); color: var(--paper); border-radius: 18px; box-shadow: var(--shadow);
+  padding: 7px 36px 7px 14px; font-size: 13px; white-space: nowrap;
+}
+.hint[hidden] { display: none; }
+.hint .x { color: rgba(255, 255, 255, 0.75); top: 2px; right: 4px; }
+
+/* Pointer over a cut or felling (mouse only); beats Leaflet's grab cursor. */
+.leaflet-container.leaflet-grab.over-feature { cursor: pointer; }
+
+/* Bottom controls */
+.controls {
+  position: fixed; z-index: 1000; left: 0; right: 0; bottom: 0;
+  background: var(--paper); box-shadow: 0 -1px 4px rgba(0, 0, 0, 0.2);
+  padding: 8px 16px calc(10px + env(safe-area-inset-bottom));
+  display: grid; gap: 4px;
+}
+.row { display: flex; align-items: center; gap: 12px; }
+.play {
+  flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0;
+  background: var(--ink); color: var(--paper); display: grid; place-items: center; padding: 0;
+}
+.play .i-pause, .play.playing .i-play { display: none; }
+.play.playing .i-pause { display: block; }
+.speed {
+  flex: none; min-width: 44px; height: 32px; border-radius: 16px; border: 1px solid var(--rule);
+  background: var(--paper); font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.years { flex: 1; min-width: 0; position: relative; padding-top: 18px; }
+.year-label {
+  position: absolute; top: -2px; left: 0;
+  font-weight: bold; font-size: 17px; font-variant-numeric: tabular-nums;
+}
+.ticks { display: flex; justify-content: space-between; padding: 0 7px; margin-top: -2px; }
+.ticks span { width: 0; display: flex; justify-content: center; font-size: 10px; color: var(--muted); white-space: nowrap; }
+.ticks span.on { color: var(--ink); font-weight: bold; }
+
+input[type="range"] { width: 100%; margin: 0; height: 28px; background: transparent; }
+#year { accent-color: var(--ink); }
+
+/* Threshold: the slider track is the colorbar; the hidden part is washed out. */
+.threshold { gap: 10px; }
+.bar {
+  flex: 1; position: relative; height: 28px; display: flex; align-items: center;
+}
+.bar::before {
+  content: ""; position: absolute; left: 7px; right: 7px; top: 9px; height: 10px; border-radius: 2px;
+  background: linear-gradient(to right, #ffffcc, #ffeda0, #fed976, #feb24c, #fd8d3c, #fc4e2a, #e31a1c, #bd0026, #800026);
+  outline: 1px solid rgba(0, 0, 0, 0.15);
+}
+.bar-dim {
+  position: absolute; left: 7px; top: 9px; height: 10px; width: 0;
+  background: repeating-linear-gradient(135deg, rgba(255,255,255,0.85) 0 3px, rgba(255,255,255,0.55) 3px 6px);
+}
+#threshold { position: relative; -webkit-appearance: none; appearance: none; }
+#threshold::-webkit-slider-runnable-track { background: transparent; height: 28px; }
+#threshold::-moz-range-track { background: transparent; }
+#threshold::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 26px; margin-top: 1px; border-radius: 4px;
+  background: var(--paper); border: 2px solid var(--ink); box-shadow: var(--shadow);
+}
+#threshold::-moz-range-thumb {
+  width: 10px; height: 22px; border-radius: 4px;
+  background: var(--paper); border: 2px solid var(--ink); box-shadow: var(--shadow);
+}
+.threshold-label { flex: none; width: 52px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+/* Feature panel: bottom sheet on phones, side card on wider screens. */
+.panel {
+  position: fixed; z-index: 1001; left: 0; right: 0; bottom: var(--controls-h);
+  max-height: 46vh; overflow-y: auto;
+  background: var(--paper); border-radius: var(--radius) var(--radius) 0 0;
+  box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.2); padding: 14px 16px 8px;
+  overscroll-behavior: contain;
+}
+@media (max-width: 719.98px) {
+  .handle {
+    display: block; position: absolute; top: 5px; left: 50%; transform: translateX(-50%);
+    width: 36px; height: 4px; border-radius: 2px; background: #c4c4c4;
+  }
+}
+.panel[hidden] { display: none; }
+.panel h2 { margin: 0 30px 0 0; font-size: 17px; }
+.panel #p-sub { margin: 2px 0 6px; font-size: 11px; }
+.panel dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0 0 6px; font-size: 12.5px; }
+.panel dt { color: var(--muted); }
+.panel dd { margin: 0; font-variant-numeric: tabular-nums; }
+.panel .range { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.handle { display: none; }
+.chart svg { display: block; width: 100%; height: auto; font-size: 10px; }
+.chart .pt { cursor: pointer; }
+/* Before/after Sentinel-2 images: the after image and label fade in and out. */
+/* Facts and images side by side, so the panel fits on a phone without scrolling. */
+.p-body { display: flex; gap: 12px; align-items: flex-start; }
+.p-body dl { flex: 1; min-width: 0; }
+.chip { margin: 0; flex: none; width: min(150px, 38vw); }
+@media (min-width: 720px) { .chip { width: 200px; } }
+.chip[hidden] { display: none; }
+.chip-frame {
+  position: relative; width: 100%; aspect-ratio: 1; cursor: pointer;
+  border-radius: 6px; overflow: hidden; background: #222;
+}
+.chip-frame img, .chip-frame svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.chip-frame img { image-rendering: auto; }
+.chip figcaption { margin-top: 3px; font-size: 11px; line-height: 1.35; }
+.chip figcaption > span { display: block; }
+#chip-missing { margin: 4px 0 0; }
+.chip.missing .chip-frame, .chip.missing figcaption { display: none; }
+.chip-label { position: relative; font-weight: bold; height: 1.35em; }
+.chip-label span { position: absolute; left: 0; }
+.chip .fade { animation: chip-fade 3.2s ease-in-out infinite alternate; }
+.chip .fade-out { animation: chip-fade 3.2s ease-in-out infinite alternate-reverse; }
+.chip.paused .fade, .chip.paused .fade-out { animation-play-state: paused; }
+/* Pause badge, so a paused fade does not look broken. */
+.chip-paused {
+  position: absolute; top: 5px; left: 5px; display: none; place-items: center;
+  width: 22px; height: 22px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff;
+}
+.chip.paused .chip-paused { display: grid; }
+/* Hold each image for a while; cross-fade in the middle third. */
+@keyframes chip-fade { 0%, 33% { opacity: 0; } 67%, 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .chip .fade, .chip .fade-out { animation-duration: 8s; }
+}
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.actions:empty { display: none; }
+.action {
+  border: 1px solid var(--rule); border-radius: 16px; background: var(--paper);
+  padding: 5px 12px; font-size: 13px;
+}
+.action:hover { border-color: var(--ink); }
+
+/* Leaflet chrome */
+.leaflet-bottom { bottom: var(--controls-h); }
+.leaflet-control-attribution { font-size: 10px; }
+.leaflet-control-zoom { display: none; }
+.leaflet-container { font: inherit; }
+
+dialog {
+  width: min(520px, calc(100vw - 2 * var(--gutter))); max-height: calc(100vh - 40px);
+  border: 0; border-radius: var(--radius); box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+  padding: 18px 20px 12px; color: var(--ink); line-height: 1.45;
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+dialog h2 { font-size: 17px; margin: 0 30px 10px 0; }
+dialog .warn { border-left: 4px solid var(--line); padding-left: 10px; }
+dialog p { margin: 0 0 9px; }
+@media (max-width: 719.98px) { dialog { padding: 14px 16px 6px; font-size: 13.5px; line-height: 1.4; } }
+dialog a { color: var(--line); overflow-wrap: anywhere; }
+
+@media (min-width: 720px) {
+  :root { --controls-h: 0px; --gutter: 16px; }
+  .controls {
+    left: 50%; right: auto; bottom: var(--gutter); transform: translateX(-50%);
+    width: 560px; border-radius: var(--radius); box-shadow: var(--shadow); padding: 10px 18px 12px;
+  }
+  .panel {
+    left: var(--gutter); right: auto; top: var(--gutter); bottom: auto;
+    width: 460px; max-height: calc(100vh - 2 * var(--gutter) - 130px);
+    border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 20px 12px;
+  }
+  .panel h2 { font-size: 20px; }
+  .panel #p-sub { font-size: 12px; }
+  .panel dl { font-size: 14px; }
+  .panel .range { font-size: 13px; }
+  .notice { left: 50%; right: auto; transform: translateX(-50%); width: 440px; }
+  .leaflet-control-zoom { display: block; }
+  /* Clear of the floating controls card. */
+  .hint { bottom: 150px; }
+  .leaflet-bottom { bottom: 0; }
+}
+.chart-note { margin: 2px 0 0; line-height: 1.3; }
